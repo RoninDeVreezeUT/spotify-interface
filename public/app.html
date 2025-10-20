@@ -1,0 +1,177 @@
+<html>
+
+<head>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,300..900;1,300..900&display=swap"
+        rel="stylesheet">
+    <title>Spotify Interface | Dashboard</title>
+    <link rel="stylesheet" href="/style/style.css">
+</head>
+
+<body>
+    <div id="refresh-popup">Refresh Required</div>
+    <div class="content">
+        <div class="header-info">
+            <p id="info">Loading...</p>
+            <p id="play-button" style="float: right;">Play</p>
+            <a href="https://ronindevreezeut.github.io/portfolio/">More</a>
+            <a href="/logout">Logout</a>
+            <input placeholder="Include" type="search" name="include_search" />
+            <input placeholder="Exclude" type="search" name="exclude_search" />
+        </div>
+        <div class="playlists-content">
+            <h3>Playlists</h3>
+            <ul id="playlists"></ul>
+
+            </ul>
+        </div>
+        <div class="tracks-content">
+            <h3>Tracks</h3>
+            <ul id="tracks">
+
+            </ul>
+        </div>
+    </div>
+
+
+</body>
+<script>
+    async function updatedIncludedPlaylists() {
+        document.cookie = "playlists=" + Array.from(document.getElementsByClassName("included")).map(
+            (el) => el.getAttribute("spotify-id")).join(",") + "; path=/";
+        console.log(document.cookie);
+        document.getElementById("refresh-popup").classList.add("show");
+        // fetch("/api/debug");
+    }
+
+    async function getUserName() {
+        const response = await fetch('/api/name');
+        const name = await response.text();
+        const h1 = document.getElementById('info').innerText = `Welcome ${name}`;
+    }
+
+    async function getPlaylists() {
+        const response = await fetch('/api/playlists');
+        const playlists = await response.json();
+        generateColorScheme(playlists);
+
+        const playlist_element = document.getElementById('playlists');
+
+
+        const li = document.createElement('li');
+        li.innerText = "Liked songs";
+        li.setAttribute('spotify-id', "liked_songs");
+        li.classList.add('playlist');
+
+        if (document.cookie.split('; ').find(row => row.startsWith('playlists='))?.split('=')[1].split(',').includes("liked_songs")) {
+            li.classList.add("included");
+        }
+
+        li.addEventListener('click', () => {
+            li.classList.toggle("included");
+            updatedIncludedPlaylists();
+        });
+
+        playlist_element.appendChild(li);
+
+        if (playlists.status === 200) {
+            for (playlist_id in playlists.data) {
+                const playlist = playlists.data[playlist_id];
+                const li = document.createElement('li');
+
+                li.innerText = playlist.name;
+                li.setAttribute('spotify-id', playlist_id);
+                li.setAttribute('author', playlist.owner);
+                li.classList.add('playlist');
+
+                if (document.cookie.split('; ').find(row => row.startsWith('playlists='))?.split('=')[1].split(',').includes(playlist_id)) {
+                    li.classList.add("included");
+                }
+
+                li.addEventListener('click', () => {
+                    li.classList.toggle("included");
+                    updatedIncludedPlaylists();
+                });
+                document.getElementById('playlists').appendChild(li);
+            }
+        }
+    }
+
+    async function getTracks() {
+        const response = await fetch('/api/tracks');
+        const tracks = await response.json();
+
+        if (tracks.status === 200) {
+            for (track_id in tracks.data) {
+                const track = tracks.data[track_id];
+                const li = document.createElement('li');
+
+                const li_name = document.createElement('span');
+                li_name.innerText = track.name;
+                const li_artist = document.createElement('span');
+                li_artist.innerText = track.artist;
+                li.appendChild(li_name);
+                li.appendChild(li_artist);
+
+
+                const div1 = document.createElement('div');
+                div1.innerText = "DIV1";
+                const div2 = document.createElement('div');
+                div2.innerText = "DIV2";
+                li.appendChild(div1);
+                li.appendChild(div2);
+
+                // li.setAttribute('spotify-id', playlist_id);
+                // li.setAttribute('author', playlist.owner);
+                // li.classList.add('playlist');
+
+                document.getElementById('tracks').appendChild(li);
+            }
+        }
+    }
+
+    function generateColorScheme(playlists) {
+        const style = document.createElement('style');
+        document.head.appendChild(style);
+
+        for (playlist_id in playlists.data) {
+            // const playlist = playlists.data[playlist_id];
+
+            let hash = 0;
+            playlist_id.split('').forEach(char => {
+                hash = char.charCodeAt(0) + ((hash << 5) - hash)
+            })
+            let colour = '#'
+            for (let i = 0; i < 3; i++) {
+                const value = (hash >> (i * 8)) & 0xff
+                colour += value.toString(16).padStart(2, '0')
+            }
+
+            style.textContent += `
+            li[spotify-id="${playlist_id}"] {
+                box-shadow: -10px 0px ${colour} inset;
+            }
+
+            li[spotify-id="${playlist_id}"].included {
+                background-color: ${colour};
+            }
+        `;
+        }
+
+
+        // const root = document.querySelector(':root');
+        // const randomColor1 = Math.floor(Math.random()*16777215).toString(16);
+        // const randomColor2 = Math.floor(Math.random()*16777215).toString(16);
+        // root.style.setProperty('--color-1', `#${randomColor1}`);
+        // root.style.setProperty('--color-2', `#${randomColor2}`);
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+        getUserName();
+        getPlaylists();
+        getTracks();
+    });
+</script>
+
+</html>

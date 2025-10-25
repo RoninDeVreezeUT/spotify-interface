@@ -11,38 +11,62 @@
 
 <body>
     <div id="refresh-popup">Refresh Required</div>
+    <!-- <div> -->
     <div class="content">
         <div class="header-info">
             <p id="info">Loading...</p>
-            <p id="play-button" style="float: right;">Play</p>
             <a href="https://ronindevreezeut.github.io/portfolio/">More</a>
             <a href="/logout">Logout</a>
-            <input placeholder="Include" type="search" name="include_search" />
-            <input placeholder="Exclude" type="search" name="exclude_search" />
+
         </div>
-        <div class="playlists-content">
+        <div class="playlists-content" id="playlists-content">
+            <button class="playlists-collapse" id="playlists-collapse">&#10006;</button>
             <h3>Playlists</h3>
             <ul id="playlists"></ul>
 
             </ul>
         </div>
+
         <div class="tracks-content">
+            <div class="search">
+                <!-- <p style="grid-area: header;">Search</p> -->
+                <button style="grid-area: play;" id="play-button">Play</button>
+                <input style="grid-area: include;" placeholder="Include" type="search" name="include-search"
+                    id="include-search" />
+                <input style="grid-area: exclude;" placeholder="Exclude" type="search" name="exclude-search"
+                    id="exclude-search" />
+                <button style="grid-area: clear;" id="clear-search">Clear</button>
+            </div>
             <h3>Tracks</h3>
             <ul id="tracks">
-
+                <!-- <li search-text="Feeling Real Good Tilman Setlist " track-name="Feeling Real Good"
+                    track-id="6GkpkqCQ0rfdw1Ft2xLSkY" class="track"><span>Feeling Real Good</span><span>Tilman</span>
+                    <div spotify-id="4R2zBJmoxG4FZ1CggA16kg"></div>
+                    <div>+</div>
+                </li> -->
             </ul>
         </div>
     </div>
+    <!-- </div> -->
+
 
 
 </body>
 <script>
+    var playlistsDatabase = null;
+
     async function updatedIncludedPlaylists() {
-        document.cookie = "playlists=" + Array.from(document.getElementsByClassName("included")).map(
-            (el) => el.getAttribute("spotify-id")).join(",") + "; path=/";
+        let selectedPlaylists = {};
+        Array.from(document.getElementsByClassName("included")).map((el) => {
+            selectedPlaylists[el.getAttribute("spotify-id")] = el.innerText;
+        });
+        console.log(selectedPlaylists);
+        const jsonString = JSON.stringify(selectedPlaylists);
+        const encodedString = encodeURIComponent(jsonString);
+
+        document.cookie = "playlists=" + encodedString + "; path=/";
         console.log(document.cookie);
         document.getElementById("refresh-popup").classList.add("show");
-        // fetch("/api/debug");
     }
 
     async function getUserName() {
@@ -54,17 +78,23 @@
     async function getPlaylists() {
         const response = await fetch('/api/playlists');
         const playlists = await response.json();
+        playlistsDatabase = playlists.data;
         generateColorScheme(playlists);
 
         const playlist_element = document.getElementById('playlists');
 
 
         const li = document.createElement('li');
-        li.innerText = "Liked songs";
+        const li_span = document.createElement('span');
+        li_span.innerText = "Liked songs";
+        li.appendChild(li_span);
         li.setAttribute('spotify-id', "liked_songs");
         li.classList.add('playlist');
 
-        if (document.cookie.split('; ').find(row => row.startsWith('playlists='))?.split('=')[1].split(',').includes("liked_songs")) {
+        const decodedCookies = decodeURIComponent(document.cookie);
+        const pl = JSON.parse(decodedCookies.split('; ').find(row => row.startsWith('playlists='))?.split('=')[1] || '[]');
+
+        if ('liked_songs' in pl) {
             li.classList.add("included");
         }
 
@@ -79,13 +109,15 @@
             for (playlist_id in playlists.data) {
                 const playlist = playlists.data[playlist_id];
                 const li = document.createElement('li');
+                const li_span = document.createElement('span');
 
-                li.innerText = playlist.name;
+                li_span.innerText = playlist.name;
+                li.appendChild(li_span);
                 li.setAttribute('spotify-id', playlist_id);
                 li.setAttribute('author', playlist.owner);
                 li.classList.add('playlist');
 
-                if (document.cookie.split('; ').find(row => row.startsWith('playlists='))?.split('=')[1].split(',').includes(playlist_id)) {
+                if (playlist_id in pl) {
                     li.classList.add("included");
                 }
 
@@ -103,7 +135,7 @@
         const tracks = await response.json();
 
         if (tracks.status === 200) {
-            for (track_id in tracks.data) {
+            for (let track_id in tracks.data) {
                 const track = tracks.data[track_id];
                 const li = document.createElement('li');
 
@@ -114,29 +146,201 @@
                 li.appendChild(li_name);
                 li.appendChild(li_artist);
 
+                let searchText = track.name + " " + track.artist + " ";
 
-                const div1 = document.createElement('div');
-                div1.innerText = "DIV1";
-                const div2 = document.createElement('div');
-                div2.innerText = "DIV2";
-                li.appendChild(div1);
-                li.appendChild(div2);
+                for (const [playlist_id, playlistData] of Object.entries(track.playlists)) {
+                    const playlist_div = document.createElement('div');
 
-                // li.setAttribute('spotify-id', playlist_id);
-                // li.setAttribute('author', playlist.owner);
-                // li.classList.add('playlist');
+                    const remove_button = document.createElement('button');
+                    remove_button.innerHTML = "X";
+                    remove_button.addEventListener("click", async () => {
+                        // console.log("WTF");
+                        const result = await fetch(`/api/remove/${track_id}/from/${playlist_id}`, { method: "POST" });
+                        console.log(result);
+                        if (result.status == 200) {
+                            playlist_div.remove();
+                        } else {
+                            alert("Problem with playlist removing");
+                        }
+                    });
+                    playlist_div.appendChild(remove_button);
+
+                    searchText += playlistData.name + " ";
+                    li.appendChild(playlist_div);
+                    playlist_div.setAttribute('spotify-id', playlist_id);
+                    playlist_div.innerHTMl = playlistData.name;
+                };
+
+                const add_btn = document.createElement('div');
+                add_btn.innerHTML = "+";
+                add_btn.addEventListener("click", async () => {
+                    // <div>
+                    //     <ul style="position: absolute; background-color: brown;">
+                    //         <li>KONK</li>
+                    //         <li>KONK35 456 2</li>
+                    //         <li>KONK qwer wer</li>
+                    //         <li>KONK r23r32</li>
+                    //         <li>KONK23 5325 </li>
+                    //     </ul>
+                    // </div>
+                    // console.log(`Pick playlists to add to ${track.name} with id ${track_id}`)
+                    // const result = await fetch("/api/add/4R2zBJmoxG4FZ1CggA16kg/to/" + track_id, { method: "POST" });
+                    // console.log(result);
+                    // let playlistAddList = document.createElement("div");
+                    // let playlistAddListContent = document.createElement("ul");
+                    // playlistAddList.appendChild(playlistAddListContent);
+                    // playlistAddList.classList.add("playlistSelector");
+
+                    // for (let i = 0; i < 10; i++) {
+                    //     const boing = document.createElement("li");
+                    //     boing.innerHTML = "Playlist " + i;
+                    //     boing.addEventListener("click", async () => {
+                    //         const result = await fetch("/api/add/4R2zBJmoxG4FZ1CggA16kg/to/" + track_id, { method: "POST" });
+                    //         console.log(result);
+                    //     });
+                    //     playlistAddListContent.appendChild(boing);
+                    // }
+                    // li.addEventListener('mouseleave', () => {
+                    //     playlistAddList.remove();
+                    // });
+
+                    // li.appendChild(playlistAddList);
+
+                    const resPlayListId = await popupPlaylists(track_id);
+                    console.log(resPlayListId);
+
+                    if (resPlayListId) {
+                        console.log("YESSUR");
+                        const playlist_div = document.createElement('div');
+
+                        const remove_button = document.createElement('button');
+                        remove_button.innerHTML = "X";
+                        remove_button.addEventListener("click", async () => {
+                            // console.log("WTF");
+                            const result = await fetch(`/api/remove/${track_id}/from/${playlist_id}`, { method: "POST" });
+                            console.log(result);
+                            if (result.status == 200) {
+                                playlist_div.remove();
+                            } else {
+                                alert("Problem with playlist removing");
+                            }
+                        });
+                        playlist_div.appendChild(remove_button);
+
+                        li.setAttribute('search-text', resPlayListId.name + " " + li.getAttribute('search-text'));
+                        li.appendChild(playlist_div);
+                        playlist_div.setAttribute('spotify-id', playlist_id);
+                        playlist_div.innerHTMl = resPlayListId.id;
+                    }
+
+                });
+                li.appendChild(add_btn);
+
+                li.setAttribute('search-text', searchText);
+                li.setAttribute('track-name', track.name);
+                li.setAttribute('track-id', track_id);
+                li.classList.add("track");
 
                 document.getElementById('tracks').appendChild(li);
             }
         }
     }
 
+    // async function popupPlaylists(trackId) {
+    //     console.log(trackId);
+    //     let playlistAddList = document.createElement("ul");
+    //     playlistAddList.classList.add("playlistSelector");
+
+    //     if(playlistsDatabase) { 
+    //         console.log(playlistsDatabase);
+    //         for (let playlist_id in playlistsDatabase) {
+    //             const boing = document.createElement("li");
+    //             boing.innerHTML = playlistsDatabase[playlist_id].name;
+    //             return new Promise((resolve) => {
+    //                 boing.addEventListener("click", async () => {
+    //                     const result = await fetch(`/api/add/${playlist_id}/to/` + trackId, { method: "POST" });
+    //                     console.log(result);
+    //                     if(result.ok) {
+    //                         console.log(" from inside " + playlist_id);
+    //                         playlistAddList.remove();
+    //                         resolve(playlist_id);
+    //                     } else {
+    //                         alert("Problem with adding request");
+    //                         resolve(null);
+    //                     }
+    //                 });
+    //             });
+    //             playlistAddList.appendChild(boing);
+    //         }
+    //     }
+
+    //     playlistAddList.addEventListener('mouseleave', () => {
+    //         playlistAddList.remove();
+    //     });
+
+    //     document.body.appendChild(playlistAddList);
+    // }
+
+    async function popupPlaylists(trackId) {
+        console.log(trackId);
+        let playlistAddList = document.createElement("ul");
+        playlistAddList.classList.add("playlistSelector");
+
+        if (!playlistsDatabase) {
+            console.log("Playlists not loaded yet...");
+            return null;
+        }
+
+        console.log(playlistsDatabase);
+
+        // Create all playlist buttons first
+        for (let playlist_id in playlistsDatabase) {
+            const boing = document.createElement("li");
+            boing.innerHTML = playlistsDatabase[playlist_id].name;
+            playlistAddList.appendChild(boing);
+        }
+
+        // Add to DOM before waiting
+        document.body.appendChild(playlistAddList);
+
+        // Return a promise that resolves on click or cancel
+        return new Promise((resolve) => {
+            playlistAddList.addEventListener("click", async (e) => {
+                if (e.target.tagName.toLowerCase() === "li") {
+                    const playlist_id = Object.keys(playlistsDatabase).find(
+                        (id) => playlistsDatabase[id].name === e.target.innerHTML
+                    );
+
+                    const result = await fetch(`/api/add/${playlist_id}/to/${trackId}`, {
+                        method: "POST",
+                    });
+
+                    console.log(result);
+                    if (result.ok) {
+                        console.log("from inside " + playlist_id);
+                        playlistAddList.remove();
+                        resolve({ id: playlist_id, name: playlistsDatabase[playlist_id].name });
+                    } else {
+                        alert("Problem with adding request");
+                        resolve(null);
+                    }
+                }
+            });
+
+            playlistAddList.addEventListener("mouseleave", () => {
+                playlistAddList.remove();
+                resolve(null);
+            });
+        });
+    }
+
+
     function generateColorScheme(playlists) {
         const style = document.createElement('style');
         document.head.appendChild(style);
 
         for (playlist_id in playlists.data) {
-            // const playlist = playlists.data[playlist_id];
+            const playlist = playlists.data[playlist_id];
 
             let hash = 0;
             playlist_id.split('').forEach(char => {
@@ -156,22 +360,38 @@
             li[spotify-id="${playlist_id}"].included {
                 background-color: ${colour};
             }
+
+            div[spotify-id="${playlist_id}"] {
+                background-color: ${colour};
+            }
+            div[spotify-id="${playlist_id}"]::before {
+                content: "${playlist.name}";
+            }
         `;
         }
-
-
-        // const root = document.querySelector(':root');
-        // const randomColor1 = Math.floor(Math.random()*16777215).toString(16);
-        // const randomColor2 = Math.floor(Math.random()*16777215).toString(16);
-        // root.style.setProperty('--color-1', `#${randomColor1}`);
-        // root.style.setProperty('--color-2', `#${randomColor2}`);
     }
 
     window.addEventListener('DOMContentLoaded', async () => {
         getUserName();
         getPlaylists();
         getTracks();
+
+        const toggleBtn = document.getElementById('playlists-collapse');
+        const gridContainer = document.getElementById('playlists-content');
+
+        toggleBtn.addEventListener('click', () => {
+            gridContainer.classList.toggle('collapsed');
+
+            console.log(toggleBtn.innerHTML)
+            if (toggleBtn.innerHTML == '✖') {
+                toggleBtn.innerHTML = '&#9776;';
+            } else {
+                toggleBtn.innerHTML = '✖';
+            }
+        });
     });
 </script>
+
+<script type="module" src="/helpers/search.js"></script>
 
 </html>
